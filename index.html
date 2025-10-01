@@ -1,0 +1,320 @@
+<!DOCTYPE html>  
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function AdminMenuModal() {
+            const item = state.editingMenuItem;
+            const title = item ? 'Edit Menu' : 'Tambah Menu Baru';
+            return `
+                <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-20 p-4 animate-fade-in-up" style="animation-duration: 0.3s;" onclick="closeMenuModal()">
+                    <div class="bg-white rounded-xl shadow-lg w-full max-w-lg p-6" onclick="event.stopPropagation()">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-2xl font-bold text-gray-800">${title}</h2>
+                            <button onclick="closeMenuModal()" class="text-gray-400 hover:text-gray-600 p-1 rounded-full"><i data-lucide="x" class="w-6 h-6"></i></button>
+                        </div>
+                        <form onsubmit="handleMenuFormSubmit(event)">
+                            <input type="hidden" name="id" value="${item?.id || ''}">
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-600 mb-1">Nama Menu</label>
+                                    <input type="text" name="name" required class="w-full px-4 py-2 bg-stone-100 rounded-lg" value="${item?.name || ''}">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-600 mb-1">Harga</label>
+                                    <input type="number" name="price" required class="w-full px-4 py-2 bg-stone-100 rounded-lg" value="${item?.price || ''}">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-600 mb-1">Deskripsi</label>
+                                    <textarea name="description" required class="w-full px-4 py-2 bg-stone-100 rounded-lg h-24">${item?.description || ''}</textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-600 mb-1">URL Gambar</label>
+                                    <input type="text" name="image" required class="w-full px-4 py-2 bg-stone-100 rounded-lg" value="${item?.image || ''}">
+                                </div>
+                            </div>
+                            <div class="flex justify-end gap-3 mt-6">
+                                <button type="button" onclick="closeMenuModal()" class="px-4 py-2 bg-stone-200 text-gray-800 rounded-lg font-semibold hover:bg-stone-300">Batal</button>
+                                <button type="submit" class="btn-primary px-4 py-2 rounded-lg font-semibold">Simpan</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- TAMPILAN SISWA ---
+        function SiswaLayout(content) {
+            const cartItemCount = state.cart.reduce((sum, item) => sum + item.qty, 0);
+            return `
+                <div class="min-h-screen bg-stone-50">
+                    <main class="pb-24">
+                        ${content}
+                    </main>
+                    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg flex justify-around">
+                        <button onclick="navigateTo('siswaMenu')" class="flex flex-col items-center justify-center p-3 w-full text-gray-500 hover:bg-green-50 transition ${state.currentPage === 'siswaMenu' ? 'nav-active' : ''}">
+                            <i data-lucide="home" class="w-6 h-6"></i>
+                            <span class="text-xs font-medium">Menu</span>
+                        </button>
+                        <button onclick="navigateTo('siswaCart')" class="relative flex flex-col items-center justify-center p-3 w-full text-gray-500 hover:bg-green-50 transition ${state.currentPage === 'siswaCart' ? 'nav-active' : ''}">
+                            ${cartItemCount > 0 ? `<div class="absolute top-2 right-6 bg-rose-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">${cartItemCount}</div>` : ''}
+                            <i data-lucide="shopping-cart" class="w-6 h-6"></i>
+                            <span class="text-xs font-medium">Keranjang</span>
+                        </button>
+                        <button onclick="navigateTo('siswaOrders')" class="flex flex-col items-center justify-center p-3 w-full text-gray-500 hover:bg-green-50 transition ${state.currentPage === 'siswaOrders' ? 'nav-active' : ''}">
+                            <i data-lucide="receipt" class="w-6 h-6"></i>
+                            <span class="text-xs font-medium">Pesanan</span>
+                        </button>
+                    </nav>
+                </div>
+            `;
+        }
+
+        function SiswaMenuPage() {
+            return `
+                <div class="animate-fade-in-up">
+                    <header class="relative">
+                        <img src="${state.coverImage}" class="w-full h-48 object-cover" alt="Kantin">
+                        <div class="absolute inset-0 bg-black bg-opacity-40 flex flex-col justify-center items-start p-6">
+                            <h1 class="text-white text-3xl font-bold">Selamat Datang, ${state.currentUser.nis}!</h1>
+                            <p class="text-white text-lg">Nikmati hidangan segar hari ini.</p>
+                        </div>
+                        <button onclick="handleLogout()" class="absolute top-4 right-4 bg-white/20 text-white p-2 rounded-full backdrop-blur-sm hover:bg-white/40 transition">
+                            <i data-lucide="log-out" class="w-5 h-5"></i>
+                        </button>
+                    </header>
+                    <div class="p-4">
+                        <h2 class="text-2xl font-bold text-stone-800 mb-4">Pilihan Menu</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            ${menuItems.map(item => SiswaMenuCard(item)).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function SiswaMenuCard(item) {
+            const inCart = state.cart.find(cartItem => cartItem.id === item.id);
+            return `
+                <div class="card flex items-center p-4 gap-4">
+                    <img src="${item.image}" alt="${item.name}" class="w-24 h-24 object-cover rounded-lg" onerror="this.src='https://placehold.co/400x400/e2e8f0/94a3b8?text=Error'">
+                    <div class="flex-1">
+                        <h3 class="font-bold text-lg text-stone-800">${item.name}</h3>
+                        <p class="text-sm text-gray-500">${item.description}</p>
+                        <p class="font-semibold text-green-700 mt-1">Rp ${item.price.toLocaleString('id-ID')}</p>
+                    </div>
+                    ${item.available 
+                        ? (inCart 
+                            ? `<div class="flex items-center gap-2">
+                                  <button onclick="updateCartQty(${item.id}, -1)" class="bg-stone-200 text-gray-700 w-8 h-8 rounded-full font-bold">-</button>
+                                  <span class="font-bold w-6 text-center">${inCart.qty}</span>
+                                  <button onclick="updateCartQty(${item.id}, 1)" class="bg-stone-200 text-gray-700 w-8 h-8 rounded-full font-bold">+</button>
+                               </div>` 
+                            : `<button onclick="addToCart(${item.id})" class="btn-primary text-white rounded-full p-2"><i data-lucide="plus" class="w-6 h-6"></i></button>`)
+                        : `<span class="text-sm font-semibold bg-rose-100 text-rose-700 px-3 py-1 rounded-full">Habis</span>`
+                    }
+                </div>
+            `;
+        }
+        
+        function SiswaCartPage() {
+            if (state.cart.length === 0) {
+                return `
+                    <div class="p-4 text-center h-screen flex flex-col justify-center items-center">
+                        <i data-lucide="shopping-basket" class="w-24 h-24 text-gray-300 mb-4"></i>
+                        <h1 class="text-2xl font-bold text-gray-800">Keranjang Kosong</h1>
+                        <p class="text-gray-500">Yuk, pilih menu favoritmu dulu!</p>
+                        <button onclick="navigateTo('siswaMenu')" class="btn-primary mt-6 px-6 py-2 rounded-lg">Pilih Menu</button>
+                    </div>
+                `;
+            }
+            const total = state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            return `
+                <div class="p-4 animate-fade-in-up">
+                    <h1 class="text-3xl font-bold text-stone-800 mb-4">Keranjang Saya</h1>
+                    <div class="space-y-4">
+                        ${state.cart.map(item => `
+                            <div class="card flex items-center p-4 gap-4">
+                                <img src="${item.image}" alt="${item.name}" class="w-20 h-20 object-cover rounded-lg">
+                                <div class="flex-1">
+                                    <h3 class="font-bold">${item.name}</h3>
+                                    <p class="font-semibold text-green-700">Rp ${item.price.toLocaleString('id-ID')}</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button onclick="updateCartQty(${item.id}, -1)" class="bg-stone-200 w-8 h-8 rounded-full font-bold">-</button>
+                                    <span class="font-bold w-6 text-center">${item.qty}</span>
+                                    <button onclick="updateCartQty(${item.id}, 1)" class="bg-stone-200 w-8 h-8 rounded-full font-bold">+</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="mt-8 p-4 bg-white rounded-lg shadow">
+                        <h2 class="text-xl font-bold mb-2">Ringkasan Pesanan</h2>
+                        <div class="flex justify-between text-lg">
+                            <span>Total Harga:</span>
+                            <span class="font-bold text-green-700">Rp ${total.toLocaleString('id-ID')}</span>
+                        </div>
+                        <button onclick="handleCheckout()" class="w-full btn-primary py-3 rounded-lg mt-4">Pesan Sekarang</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function SiswaOrdersPage() {
+            const myOrders = orders.filter(o => o.nis === state.currentUser.nis).slice().reverse();
+            if (myOrders.length === 0) {
+                return `
+                    <div class="p-4 text-center h-screen flex flex-col justify-center items-center">
+                        <i data-lucide="file-text" class="w-24 h-24 text-gray-300 mb-4"></i>
+                        <h1 class="text-2xl font-bold text-gray-800">Belum Ada Pesanan</h1>
+                        <p class="text-gray-500">Pesanan pertamamu akan muncul di sini.</p>
+                    </div>
+                `;
+            }
+
+            const statusColors = { 'Diterima': 'bg-blue-100 text-blue-800', 'Sedang Disiapkan': 'bg-amber-100 text-amber-800', 'Siap Diambil': 'bg-emerald-100 text-emerald-800', 'Selesai': 'bg-stone-200 text-stone-800' };
+
+            return `
+                <div class="p-4 animate-fade-in-up">
+                    <h1 class="text-3xl font-bold text-stone-800 mb-4">Riwayat Pesanan</h1>
+                    <div class="space-y-4">
+                        ${myOrders.map(order => `
+                             <div class="card p-4">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <p class="font-bold text-lg">Pesanan #${order.id}</p>
+                                        <p class="text-sm text-gray-500">${new Date(order.timestamp).toLocaleString('id-ID')}</p>
+                                    </div>
+                                    <span class="text-sm font-semibold px-3 py-1 rounded-full ${statusColors[order.status] || ''}">${order.status}</span>
+                                </div>
+                                <ul class="list-disc list-inside text-gray-600 text-sm mt-2">
+                                    ${order.items.map(item => `<li>${item.qty}x ${item.name}</li>`).join('')}
+                                </ul>
+                                <div class="mt-2 pt-2 border-t border-stone-100 flex justify-between font-semibold">
+                                    <span>Total:</span>
+                                    <span>Rp ${order.total.toLocaleString('id-ID')}</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- FUNGSI LOGIKA ADMIN ---
+        function openMenuModal(itemId = null) {
+            if (itemId) {
+                state.editingMenuItem = menuItems.find(item => item.id === itemId);
+            } else {
+                state.editingMenuItem = null;
+            }
+            state.isMenuModalOpen = true;
+            render();
+        }
+
+        function closeMenuModal() {
+            state.isMenuModalOpen = false;
+            state.editingMenuItem = null;
+            render();
+        }
+
+        function handleMenuFormSubmit(event) {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const id = parseInt(formData.get('id'));
+            const newItemData = {
+                name: formData.get('name'),
+                price: parseInt(formData.get('price')),
+                description: formData.get('description'),
+                image: formData.get('image'),
+            };
+
+            if (id) { // Editing existing item
+                const index = menuItems.findIndex(item => item.id === id);
+                if (index !== -1) {
+                    menuItems[index] = { ...menuItems[index], ...newItemData };
+                    setNotification('Menu berhasil diperbarui!');
+                }
+            } else { // Adding new item
+                newItemData.id = menuItems.length > 0 ? Math.max(...menuItems.map(i => i.id)) + 1 : 1;
+                newItemData.available = true;
+                menuItems.push(newItemData);
+                setNotification('Menu baru berhasil ditambahkan!');
+            }
+            closeMenuModal();
+        }
+        
+        function toggleAvailability(itemId) {
+            const item = menuItems.find(i => i.id === itemId);
+            if (item) {
+                item.available = !item.available;
+            }
+            render();
+        }
+
+        function updateOrderStatus(orderId, newStatus) {
+            const order = orders.find(o => o.id === orderId);
+            if (order) {
+                order.status = newStatus;
+            }
+            render();
+        }
+        
+        function handleCoverImageUpdate(event) {
+            event.preventDefault();
+            state.coverImage = event.target.coverUrl.value;
+            setNotification('Gambar sampul berhasil diperbarui!');
+            render();
+        }
+        
+        // --- FUNGSI LOGIKA SISWA ---
+        function addToCart(itemId) {
+            const item = menuItems.find(i => i.id === itemId);
+            if (!item) return;
+
+            const cartItem = state.cart.find(i => i.id === itemId);
+            if (cartItem) {
+                cartItem.qty++;
+            } else {
+                state.cart.push({ ...item, qty: 1 });
+            }
+            render();
+        }
+        
+        function updateCartQty(itemId, change) {
+            const cartItem = state.cart.find(i => i.id === itemId);
+            if (!cartItem) return;
+            
+            cartItem.qty += change;
+            
+            if (cartItem.qty <= 0) {
+                state.cart = state.cart.filter(i => i.id !== itemId);
+            }
+            render();
+        }
+        
+        function handleCheckout() {
+            const newOrder = {
+                id: nextOrderId++,
+                nis: state.currentUser.nis,
+                items: [...state.cart],
+                total: state.cart.reduce((sum, item) => sum + (item.price * item.qty), 0),
+                status: 'Diterima',
+                timestamp: new Date()
+            };
+            orders.push(newOrder);
+            state.cart = [];
+            setNotification('Pesanan berhasil dibuat!');
+            navigateTo('siswaOrders');
+        }
+
+        // --- INISIALISASI APLIKASI ---
+        window.onload = () => {
+            render();
+        };
+
+    </script>
+</body>
+</html>
