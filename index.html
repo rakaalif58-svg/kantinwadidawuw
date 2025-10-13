@@ -140,7 +140,13 @@
         let mockUsers = [
             { uid: 'admin01', name: 'Admin Utama', email: 'admin@email.com', password: 'password123', role: 'admin', isActive: true },
             { uid: 'penjual01', name: 'Kantin Bu Ida', email: 'penjual@email.com', password: 'password123', role: 'penjual', storeStatus: 'open', isActive: true },
-            { uid: 'siswa01', name: 'Budi Santoso', email: 'siswa@email.com', password: 'password123', role: 'pembeli', isActive: true }
+            { 
+              uid: 'siswa01', name: 'Budi Santoso', email: 'siswa@email.com', password: 'password123', role: 'pembeli', isActive: true,
+              address: { street: 'Jl. Kantin No. 123', city: 'Jakarta', note: 'Rumah pagar hijau' },
+              preferences: { extraSauce: true, noOnions: false },
+              notificationSettings: { orderStatus: true, promos: true },
+              favorites: ['p01']
+            }
         ];
 
         let mockProducts = [
@@ -158,6 +164,7 @@
             currentUser: null,
             currentPage: 'login',
             adminCurrentView: 'stats',
+            pembeliSettingsView: 'profil',
             searchQuery: '',
             cart: [],
             notification: { message: '', type: '' },
@@ -169,7 +176,7 @@
         window.app = {
             state,
             handleRegister, handleLogin, handleLogout,
-            navigateTo, setAdminView,
+            navigateTo, setAdminView, setPembeliSettingsView,
             setNotification,
             openProductModal, closeProductModal,
             openUserModal, closeUserModal,
@@ -182,6 +189,8 @@
             handleSettingsUpdate,
             setSearchQuery,
             handleBackupData, handleRestoreData,
+            handleProfileUpdate, handlePasswordChange, handleStudentSettingsUpdate,
+            toggleFavorite,
         };
         
         const appContainer = document.getElementById('app');
@@ -202,6 +211,7 @@
                 case 'penjualDashboard': pageHTML = role === 'penjual' ? PenjualDashboardPage() : NotAuthorizedPage(); break;
                 case 'pembeliMenu': pageHTML = role === 'pembeli' ? PembeliMenuPage() : NotAuthorizedPage(); break;
                 case 'pembeliCart': pageHTML = role === 'pembeli' ? PembeliCartPage() : NotAuthorizedPage(); break;
+                case 'pembeliSettings': pageHTML = role === 'pembeli' ? PembeliSettingsPage() : NotAuthorizedPage(); break;
                 default: pageHTML = LoginPage();
             }
             appContainer.innerHTML = pageHTML;
@@ -223,6 +233,10 @@
             state.adminCurrentView = view; 
             render(); 
         }
+         function setPembeliSettingsView(view) {
+            state.pembeliSettingsView = view;
+            render();
+        }
 
         // --- AUTHENTICATION & USER ---
         function handleRegister(event) {
@@ -231,7 +245,10 @@
             if (mockUsers.find(u => u.email.value === email.value)) {
                 return setNotification('Email sudah terdaftar.', 'error');
             }
-            const newUser = { uid: 'user' + Date.now(), name: name.value, email: email.value, password: password.value, role: role.value, isActive: true };
+            const newUser = { 
+              uid: 'user' + Date.now(), name: name.value, email: email.value, password: password.value, role: role.value, isActive: true,
+              address: {}, preferences: {}, notificationSettings: {}, favorites: []
+            };
             if (newUser.role === 'penjual') newUser.storeStatus = 'open';
             mockUsers.push(newUser);
             setNotification('Akun berhasil dibuat! Silakan masuk.', 'success');
@@ -499,13 +516,77 @@
             reader.readAsText(file);
         }
 
+        // --- Student Settings ---
+        function handleProfileUpdate(event) {
+            event.preventDefault();
+            const { name, email } = event.target.elements;
+            const user = mockUsers.find(u => u.uid === state.currentUser.uid);
+            if (user) {
+                user.name = name.value;
+                user.email = email.value;
+                state.currentUser.name = name.value; // Update current session
+                state.currentUser.email = email.value;
+                setNotification('Profil berhasil diperbarui.', 'success');
+                render();
+            }
+        }
+        function handlePasswordChange(event) {
+            event.preventDefault();
+            const { oldPassword, newPassword, confirmPassword } = event.target.elements;
+            const user = mockUsers.find(u => u.uid === state.currentUser.uid);
+            if (user && user.password === oldPassword.value) {
+                if (newPassword.value === confirmPassword.value) {
+                    user.password = newPassword.value;
+                    setNotification('Kata sandi berhasil diubah.', 'success');
+                    event.target.reset();
+                } else {
+                    setNotification('Konfirmasi sandi baru tidak cocok.', 'error');
+                }
+            } else {
+                setNotification('Sandi lama salah.', 'error');
+            }
+        }
+        function handleStudentSettingsUpdate(event) {
+            event.preventDefault();
+            const form = event.target;
+            const user = mockUsers.find(u => u.uid === state.currentUser.uid);
+            if (user) {
+                // Update Address
+                user.address = { street: form.street.value, city: form.city.value, note: form.note.value };
+                // Update Preferences
+                user.preferences = { extraSauce: form.extraSauce.checked, noOnions: form.noOnions.checked };
+                // Update Notifications
+                user.notificationSettings = { orderStatus: form.orderStatus.checked, promos: form.promos.checked };
+
+                state.currentUser = {...user}; // Sync state
+                setNotification('Pengaturan berhasil disimpan.', 'success');
+                render();
+            }
+        }
+        function toggleFavorite(productId) {
+            const user = mockUsers.find(u => u.uid === state.currentUser.uid);
+            if (!user) return;
+            if (!user.favorites) user.favorites = [];
+            const favIndex = user.favorites.indexOf(productId);
+            if (favIndex > -1) {
+                user.favorites.splice(favIndex, 1);
+                setNotification('Dihapus dari favorit.', 'info');
+            } else {
+                user.favorites.push(productId);
+                setNotification('Ditambahkan ke favorit.', 'success');
+            }
+            // also update current user state
+            state.currentUser.favorites = user.favorites;
+            render();
+        }
+
         // --- UI COMPONENTS ---
         function NotAuthorizedPage() { return `<div class="min-h-screen flex flex-col items-center justify-center text-center p-4"><i data-lucide="shield-alert" class="w-24 h-24 text-red-500"></i><h1 class="text-3xl font-bold mt-4">Akses Ditolak</h1><p class="text-gray-600 mt-2">Anda tidak memiliki izin untuk melihat halaman ini.</p><button onclick="window.app.handleLogout()" class="mt-6 btn-primary py-2 px-4 rounded-lg">Kembali ke Login</button></div>`; }
         
         function AppHeader(title) {
             const cartItemCount = state.cart.reduce((total, item) => total + item.quantity, 0);
             const isPembeli = state.currentUser.role === 'pembeli';
-            return `<header class="bg-white shadow-md sticky top-0 z-20"><div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"><div class="flex items-center justify-between h-16"><div class="flex items-center"><i data-lucide="utensils-crossed" class="w-8 h-8 text-emerald-500"></i><h1 class="text-xl font-bold ml-2 text-gray-800">${title}</h1></div><div class="flex items-center gap-4">${isPembeli ? `<button onclick="window.app.openComplaintModal()" class="text-gray-500 hover:text-emerald-600" title="Laporkan Masalah"><i data-lucide="message-square-warning" class="w-6 h-6"></i></button><button onclick="window.app.navigateTo('pembeliCart')" class="relative text-gray-500 hover:text-emerald-600"><i data-lucide="shopping-cart" class="w-6 h-6"></i>${cartItemCount > 0 ? `<span class="absolute -top-2 -right-2 bg-rose-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">${cartItemCount}</span>` : ''}</button>` : ''}<span class="text-gray-600 hidden sm:block">Halo, ${state.currentUser.name}!</span><button onclick="window.app.handleLogout()" class="text-gray-500 hover:text-emerald-600" title="Keluar"><i data-lucide="log-out" class="w-6 h-6"></i></button></div></div></div></header>`;
+            return `<header class="bg-white shadow-md sticky top-0 z-20"><div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"><div class="flex items-center justify-between h-16"><div class="flex items-center"><i data-lucide="utensils-crossed" class="w-8 h-8 text-emerald-500"></i><h1 class="text-xl font-bold ml-2 text-gray-800">${title}</h1></div><div class="flex items-center gap-4">${isPembeli ? `<button onclick="window.app.navigateTo('pembeliMenu')" class="text-gray-500 hover:text-emerald-600" title="Menu"><i data-lucide="layout-grid" class="w-6 h-6"></i></button><button onclick="window.app.openComplaintModal()" class="text-gray-500 hover:text-emerald-600" title="Laporkan Masalah"><i data-lucide="message-square-warning" class="w-6 h-6"></i></button><button onclick="window.app.navigateTo('pembeliCart')" class="relative text-gray-500 hover:text-emerald-600" title="Keranjang"><i data-lucide="shopping-cart" class="w-6 h-6"></i>${cartItemCount > 0 ? `<span class="absolute -top-2 -right-2 bg-rose-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">${cartItemCount}</span>` : ''}</button><button onclick="window.app.navigateTo('pembeliSettings')" class="text-gray-500 hover:text-emerald-600" title="Pengaturan"><i data-lucide="settings" class="w-6 h-6"></i></button>` : ''}<span class="text-gray-600 hidden sm:block">Halo, ${state.currentUser.name}!</span><button onclick="window.app.handleLogout()" class="text-gray-500 hover:text-emerald-600" title="Keluar"><i data-lucide="log-out" class="w-6 h-6"></i></button></div></div></div></header>`;
         }
 
         // --- LOGIN & REGISTER PAGES ---
@@ -545,10 +626,25 @@
                 productCards = filteredProducts.map(product => {
                     const seller = mockUsers.find(u => u.uid === product.sellerId);
                     const itemInCart = state.cart.find(item => item.id === product.id);
+                    const isFavorite = state.currentUser.favorites?.includes(product.id);
                     const actionButtonHTML = itemInCart
                         ? `<div class="flex items-center gap-2"><button onclick="window.app.updateCartQuantity('${product.id}', -1)" class="btn-secondary w-8 h-8 rounded-full flex items-center justify-center">-</button><span class="font-bold w-8 text-center">${itemInCart.quantity}</span><button onclick="window.app.addToCart('${product.id}')" class="btn-secondary w-8 h-8 rounded-full flex items-center justify-center">+</button></div>`
                         : `<button onclick="window.app.addToCart('${product.id}')" class="btn-primary py-2 px-4 rounded-lg text-sm flex items-center"><i data-lucide="plus" class="w-4 h-4 mr-1"></i><span>Tambah</span></button>`;
-                    return `<div class="card overflow-hidden flex flex-col"><img src="${product.imageUrl}" alt="${product.name}" class="w-full h-40 object-cover"><div class="p-4 flex flex-col flex-grow"><h3 class="text-lg font-bold text-gray-800">${product.name}</h3><p class="text-sm text-gray-500">dari ${seller?.name || 'Penjual'}</p><div class="flex-grow"></div><div class="flex justify-between items-center mt-4"><span class="text-xl font-bold text-emerald-600">Rp ${product.price.toLocaleString('id-ID')}</span>${actionButtonHTML}</div></div></div>`;
+                    return `<div class="card overflow-hidden flex flex-col relative">
+                                <button onclick="window.app.toggleFavorite('${product.id}')" class="absolute top-2 right-2 p-2 bg-white/70 rounded-full backdrop-blur-sm z-10">
+                                    <i data-lucide="heart" class="w-5 h-5 ${isFavorite ? 'text-red-500 fill-current' : 'text-gray-500'}"></i>
+                                </button>
+                                <img src="${product.imageUrl}" alt="${product.name}" class="w-full h-40 object-cover">
+                                <div class="p-4 flex flex-col flex-grow">
+                                    <h3 class="text-lg font-bold text-gray-800">${product.name}</h3>
+                                    <p class="text-sm text-gray-500">dari ${seller?.name || 'Penjual'}</p>
+                                    <div class="flex-grow"></div>
+                                    <div class="flex justify-between items-center mt-4">
+                                        <span class="text-xl font-bold text-emerald-600">Rp ${product.price.toLocaleString('id-ID')}</span>
+                                        ${actionButtonHTML}
+                                    </div>
+                                </div>
+                            </div>`;
                 }).join('');
             }
 
@@ -618,157 +714,36 @@
         function ComplaintModal() { return `<div class="modal-overlay" onclick="window.app.closeComplaintModal()"><div class="bg-white w-full max-w-lg rounded-lg shadow-xl p-8 animate-fade-in-up" onclick="event.stopPropagation()"><div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-bold">Buat Laporan Pengaduan</h2><button onclick="window.app.closeComplaintModal()" class="p-2"><i data-lucide="x"></i></button></div><form onsubmit="window.app.handleComplaintSubmit(event)"><div class="space-y-4"><div><label for="subject" class="block text-sm font-medium">Subjek</label><input type="text" id="subject" name="subject" required class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-emerald-500 focus:border-emerald-500"></div><div><label for="description" class="block text-sm font-medium">Deskripsi Masalah</label><textarea id="description" name="description" required rows="4" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-emerald-500 focus:border-emerald-500"></textarea></div></div><div class="mt-6 flex justify-end gap-4"><button type="button" onclick="window.app.closeComplaintModal()" class="btn-secondary py-2 px-4 rounded-lg">Batal</button><button type="submit" class="btn-primary py-2 px-4 rounded-lg">Kirim Laporan</button></div></form></div></div>`; }
         
         // --- ADMIN VIEWS ---
-        function AdminDashboardPage() {
-            const views = {
-                stats: AdminStatsView, users: AdminUsersView, sellers: AdminSellersView,
-                products: AdminProductsView, orders: AdminOrdersView, finance: AdminFinanceView,
-                complaints: AdminComplaintsView, settings: AdminSettingsView,
-            };
-            const currentViewHTML = (views[state.adminCurrentView] || AdminStatsView)();
-            
-            const navLinks = [
-                { view: 'stats', icon: 'bar-chart-2', label: 'Laporan Statistik' },
-                { view: 'users', icon: 'users', label: 'Manajemen Pengguna' },
-                { view: 'sellers', icon: 'store', label: 'Manajemen Penjual' },
-                { view: 'products', icon: 'shopping-basket', label: 'Manajemen Produk' },
-                { view: 'orders', icon: 'clipboard-list', label: 'Manajemen Pesanan' },
-                { view: 'finance', icon: 'wallet', label: 'Pembayaran & Keuangan' },
-                { view: 'complaints', icon: 'message-square-warning', label: 'Laporan Pengaduan' },
-                { view: 'settings', icon: 'settings', label: 'Pengaturan Aplikasi' },
-            ];
+        function AdminDashboardPage() { const views = { stats: AdminStatsView, users: AdminUsersView, sellers: AdminSellersView, products: AdminProductsView, orders: AdminOrdersView, finance: AdminFinanceView, complaints: AdminComplaintsView, settings: AdminSettingsView, }; const currentViewHTML = (views[state.adminCurrentView] || AdminStatsView)(); const navLinks = [ { view: 'stats', icon: 'bar-chart-2', label: 'Laporan Statistik' }, { view: 'users', icon: 'users', label: 'Manajemen Pengguna' }, { view: 'sellers', icon: 'store', label: 'Manajemen Penjual' }, { view: 'products', icon: 'shopping-basket', label: 'Manajemen Produk' }, { view: 'orders', icon: 'clipboard-list', label: 'Manajemen Pesanan' }, { view: 'finance', icon: 'wallet', label: 'Pembayaran & Keuangan' }, { view: 'complaints', icon: 'message-square-warning', label: 'Laporan Pengaduan' }, { view: 'settings', icon: 'settings', label: 'Pengaturan Aplikasi' }, ]; const sidebarHTML = navLinks.map(link => `<a href="#" onclick="event.preventDefault(); window.app.setAdminView('${link.view}')" class="admin-sidebar-link ${state.adminCurrentView === link.view ? 'active' : ''}"><i data-lucide="${link.icon}" class="w-5 h-5 mr-3"></i><span>${link.label}</span></a>`).join(''); return `<div class="min-h-screen bg-slate-100">${AppHeader('Dashboard Admin')}<div class="flex"><aside class="w-64 bg-white p-4 space-y-2 h-[calc(100vh-4rem)] sticky top-16"><nav>${sidebarHTML}</nav></aside><main class="flex-1 p-6">${currentViewHTML}</main></div></div>`; }
+        function AdminStatsView() { const totalSales = mockOrders.filter(o => o.status === 'completed').reduce((sum, o) => sum + o.total, 0); const stats = [ { icon: 'wallet', label: 'Total Pendapatan Admin', value: `Rp ${adminEarnings.toLocaleString('id-ID')}`, color: 'emerald' }, { icon: 'dollar-sign', label: 'Total Volume Penjualan', value: `Rp ${totalSales.toLocaleString('id-ID')}`, color: 'emerald' }, { icon: 'users', label: 'Total Pengguna', value: mockUsers.length, color: 'sky' }, { icon: 'user', label: 'Siswa', value: mockUsers.filter(u=>u.role==='pembeli').length, color: 'sky' }, { icon: 'store', label: 'Penjual', value: mockUsers.filter(u=>u.role==='penjual').length, color: 'sky' }, { icon: 'shopping-basket', label: 'Total Produk', value: mockProducts.length, color: 'amber' }, { icon: 'clipboard-list', label: 'Total Pesanan', value: mockOrders.length, color: 'indigo' }, { icon: 'loader-2', label: 'Pesanan Pending', value: mockOrders.filter(o=>o.status==='pending').length, color: 'indigo' }, { icon: 'check-circle', label: 'Pesanan Selesai', value: mockOrders.filter(o=>o.status==='completed').length, color: 'indigo' }, ]; const statsHTML = stats.map(s => `<div class="bg-white p-6 rounded-lg shadow flex items-center gap-4"><i data-lucide="${s.icon}" class="w-12 h-12 text-${s.color}-500"></i><div><h3 class="text-sm font-semibold text-gray-500">${s.label}</h3><p class="text-2xl font-bold text-gray-800 mt-1">${s.value}</p></div></div>`).join(''); return `<h1 class="text-3xl font-bold mb-6">Laporan Statistik</h1><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">${statsHTML}</div>`; }
+        function AdminUsersView() { const userList = mockUsers.map(user => { const userStatusClass = user.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'; return `<tr class="border-b"><td class="p-3">${user.name}</td><td class="p-3">${user.email}</td><td class="p-3 capitalize">${user.role}</td><td class="p-3"><span class="font-semibold capitalize p-2 rounded-md ${userStatusClass}">${user.isActive ? 'Aktif' : 'Nonaktif'}</span></td><td class="p-3"><div class="flex items-center gap-2"><button onclick="window.app.openUserModal('${user.uid}')" class="text-sky-600 p-2" title="Edit"><i data-lucide="edit"></i></button><button onclick="window.app.toggleUserStatus('${user.uid}')" class="text-rose-600 p-2" title="${user.isActive ? 'Nonaktifkan' : 'Aktifkan'}"><i data-lucide="${user.isActive ? 'user-x' : 'user-check'}"></i></button></div></td></tr>`; }).join(''); return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">Manajemen Pengguna</h2><button onclick="window.app.openUserModal()" class="btn-primary py-2 px-4 rounded-lg flex items-center gap-2"><i data-lucide="user-plus"></i><span>Tambah Pengguna</span></button></div><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Nama</th><th class="p-3 font-semibold">Email</th><th class="p-3 font-semibold">Peran</th><th class="p-3 font-semibold">Status</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${userList}</tbody></table></div></div>`; }
+        function AdminSellersView() { const sellerList = mockUsers.filter(u => u.role === 'penjual').map(user => { const statusClass = user.storeStatus === 'open' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'; return `<tr class="border-b"><td class="p-3">${user.name}</td><td class="p-3">${user.email}</td><td class="p-3"><div class="flex items-center gap-2"><span class="font-semibold capitalize p-2 rounded-md ${statusClass}">${user.storeStatus === 'open' ? 'Buka' : 'Tutup'}</span><button onclick="window.app.toggleStoreStatus('${user.uid}')" class="text-sky-600 p-2" title="Ubah Status"><i data-lucide="repeat"></i></button></div></td></tr>`; }).join(''); return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Manajemen Penjual</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Nama Toko</th><th class="p-3 font-semibold">Email</th><th class="p-3 font-semibold">Status Toko</th></tr></thead><tbody>${sellerList}</tbody></table></div></div>`; }
+        function AdminProductsView() { const productList = mockProducts.map(product => { const seller = mockUsers.find(u => u.uid === product.sellerId); return `<tr class="border-b"><td class="p-3 flex items-center"><img src="${product.imageUrl}" alt="${product.name}" class="w-12 h-12 object-cover rounded-md mr-4"><span class="font-semibold">${product.name}</span></td><td class="p-3">${seller ? seller.name : 'N/A'}</td><td class="p-3">Rp ${product.price.toLocaleString('id-ID')}</td><td class="p-3"><div class="flex items-center gap-2"><button onclick="window.app.openProductModal('${product.id}')" class="text-sky-600 p-2" title="Edit"><i data-lucide="edit"></i></button><button onclick="window.app.handleDeleteProduct('${product.id}')" class="text-rose-600 p-2" title="Hapus"><i data-lucide="trash-2"></i></button></div></td></tr>`; }).join(''); return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Manajemen Produk</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Produk</th><th class="p-3 font-semibold">Penjual</th><th class="p-3 font-semibold">Harga</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${mockProducts.length > 0 ? productList : '<tr><td colspan="4" class="text-center p-8 text-gray-500">Tidak ada produk.</td></tr>'}</tbody></table></div></div>`; }
+        function AdminOrdersView() { const orderList = mockOrders.map(order => { const buyer = mockUsers.find(u => u.uid === order.userId); const seller = mockUsers.find(u => u.uid === order.sellerId); return `<tr class="border-b"><td class="p-3">...${order.id.slice(-6)}</td><td class="p-3">${buyer?.name || 'N/A'}</td><td class="p-3">${seller?.name || 'N/A'}</td><td class="p-3">Rp ${order.total.toLocaleString('id-ID')}</td><td class="p-3"><span class="status-badge status-${order.status}">${order.status}</span></td><td class="p-3">${order.status === 'pending' ? `<div class="flex items-center gap-2"><button onclick="window.app.updateOrderStatus('${order.id}', 'completed')" class="text-emerald-600 p-2" title="Selesaikan"><i data-lucide="check-circle"></i></button><button onclick="window.app.updateOrderStatus('${order.id}', 'cancelled')" class="text-rose-600 p-2" title="Batalkan"><i data-lucide="x-circle"></i></button></div>` : '-'}</td></tr>`; }).join(''); return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Manajemen Pesanan</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">ID</th><th class="p-3 font-semibold">Pembeli</th><th class="p-3 font-semibold">Penjual</th><th class="p-3 font-semibold">Total</th><th class="p-3 font-semibold">Status</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${mockOrders.length > 0 ? orderList : '<tr><td colspan="6" class="text-center p-8 text-gray-500">Tidak ada pesanan.</td></tr>'}</tbody></table></div></div>`; }
+        function AdminFinanceView() { const completedOrders = mockOrders.filter(o => o.status === 'completed'); const financeList = completedOrders.map(order => { const seller = mockUsers.find(u => u.uid === order.sellerId); const netIncome = order.total - order.commission; return `<tr class="border-b"><td class="p-3">...${order.id.slice(-6)}</td><td class="p-3">${seller?.name || 'N/A'}</td><td class="p-3">Rp ${order.total.toLocaleString('id-ID')}</td><td class="p-3 text-rose-600">Rp ${order.commission.toLocaleString('id-ID')}</td><td class="p-3 text-emerald-600 font-semibold">Rp ${netIncome.toLocaleString('id-ID')}</td></tr>`; }).join(''); return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Pembayaran & Keuangan</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">ID Transaksi</th><th class="p-3 font-semibold">Penjual</th><th class="p-3 font-semibold">Total</th><th class="p-3 font-semibold">Komisi Admin</th><th class="p-3 font-semibold">Pendapatan Penjual</th></tr></thead><tbody>${financeList.length > 0 ? financeList : '<tr><td colspan="5" class="text-center p-8 text-gray-500">Tidak ada transaksi selesai.</td></tr>'}</tbody></table></div></div>`; }
+        function AdminComplaintsView() { const complaintList = mockComplaints.map(c => { const user = mockUsers.find(u => u.uid === c.userId); return `<tr class="border-b"><td class="p-3">${user?.name || 'N/A'}</td><td class="p-3">${c.subject}</td><td class="p-3">${c.description}</td><td class="p-3"><span class="status-badge status-${c.status}">${c.status}</span></td><td class="p-3"><select onchange="window.app.updateComplaintStatus('${c.id}', this.value)" class="border rounded-md p-1"><option value="baru" ${c.status === 'baru' ? 'selected' : ''}>Baru</option><option value="diproses" ${c.status === 'diproses' ? 'selected' : ''}>Diproses</option><option value="selesai" ${c.status === 'selesai' ? 'selected' : ''}>Selesai</option></select></td></tr>`; }).join(''); return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Laporan Pengaduan</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Pelapor</th><th class="p-3 font-semibold">Subjek</th><th class="p-3 font-semibold">Deskripsi</th><th class="p-3 font-semibold">Status</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${complaintList.length > 0 ? complaintList : '<tr><td colspan="5" class="text-center p-8 text-gray-500">Tidak ada pengaduan.</td></tr>'}</tbody></table></div></div>`; }
+        function AdminSettingsView() { const scheduleDays = Object.keys(appSettings.canteenSchedule); const scheduleHTML = scheduleDays.map(day => { const schedule = appSettings.canteenSchedule[day]; return `<div class="grid grid-cols-4 items-center gap-4 py-2 border-b"><span class="capitalize font-medium">${day}</span><input type="time" name="${day}_open" value="${schedule.open}" class="border-gray-300 rounded-md shadow-sm w-full"><input type="time" name="${day}_close" value="${schedule.close}" class="border-gray-300 rounded-md shadow-sm w-full"><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="${day}_isOpen" ${schedule.isOpen ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"> Buka</label></div>`; }).join(''); const roles = Object.keys(mockPermissions); const permissionsHTML = roles.map(role => `<div><h4 class="text-lg font-semibold capitalize mb-2">${role}</h4><div class="space-y-2">${mockPermissions[role].map(perm => `<label class="flex items-center gap-2"><input type="checkbox" ${perm.granted ? 'checked' : ''} disabled class="h-4 w-4 rounded text-gray-400"><span>${perm.label}</span></label>`).join('')}</div></div>`).join(''); const notificationsHTML = `<label class="flex items-center gap-2"><input type="checkbox" name="notif_newOrder" ${appSettings.notifications.newOrder ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"><span>Notifikasi pesanan baru</span></label><label class="flex items-center gap-2"><input type="checkbox" name="notif_newComplaint" ${appSettings.notifications.newComplaint ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"><span>Notifikasi pengaduan baru</span></label>`; return `<h1 class="text-3xl font-bold mb-6">Pengaturan Aplikasi</h1><div class="space-y-8"><form onsubmit="window.app.handleSettingsUpdate(event)" class="space-y-8"><div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Jadwal Buka Tutup Kantin</h3><div class="grid grid-cols-4 gap-4 font-semibold text-sm text-gray-500 px-2"><span>Hari</span><span>Jam Buka</span><span>Jam Tutup</span><span>Status</span></div>${scheduleHTML}</div><div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Pengaturan Notifikasi</h3><div class="space-y-3">${notificationsHTML}</div></div><div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Pengaturan Keuangan</h3><div><label for="commissionRate" class="block text-sm font-medium">Tingkat Komisi Admin (%)</label><input type="number" id="commissionRate" name="commissionRate" value="${appSettings.commissionRate}" min="0" max="100" step="1" required class="mt-1 block w-full max-w-xs border-gray-300 rounded-md shadow-sm focus:ring-emerald-500 focus:border-emerald-500"></div></div><div class="flex justify-end"><button type="submit" class="btn-primary py-2 px-6 rounded-lg">Simpan Semua Pengaturan</button></div></form><div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Peran dan Hak Akses</h3><p class="text-sm text-gray-500 mb-4">Bagian ini hanya untuk tampilan.</p><div class="grid grid-cols-1 md:grid-cols-3 gap-6">${permissionsHTML}</div></div><div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Backup & Restore Data</h3><div class="flex items-center gap-4 flex-wrap"><button onclick="window.app.handleBackupData()" class="btn-secondary py-2 px-4 rounded-lg flex items-center gap-2"><i data-lucide="download"></i>Backup Data</button><div class="border-l pl-4"><label for="restore-file" class="block text-sm font-medium mb-1">Pulihkan dari File (.json)</label><div class="flex items-center gap-2"><input type="file" id="restore-file" accept=".json" class="text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"><button type="button" onclick="window.app.handleRestoreData()" class="btn-primary py-2 px-4 rounded-lg flex items-center gap-2"><i data-lucide="upload"></i>Restore</button></div></div></div></div></div>`; }
 
-            const sidebarHTML = navLinks.map(link => `
-                <a href="#" onclick="event.preventDefault(); window.app.setAdminView('${link.view}')" class="admin-sidebar-link ${state.adminCurrentView === link.view ? 'active' : ''}">
-                    <i data-lucide="${link.icon}" class="w-5 h-5 mr-3"></i><span>${link.label}</span>
-                </a>
-            `).join('');
-
-            return `<div class="min-h-screen bg-slate-100">${AppHeader('Dashboard Admin')}<div class="flex"><aside class="w-64 bg-white p-4 space-y-2 h-[calc(100vh-4rem)] sticky top-16"><nav>${sidebarHTML}</nav></aside><main class="flex-1 p-6">${currentViewHTML}</main></div></div>`;
-        }
-        
-        function AdminStatsView() {
-            const totalSales = mockOrders.filter(o => o.status === 'completed').reduce((sum, o) => sum + o.total, 0);
-            const stats = [
-                { icon: 'wallet', label: 'Total Pendapatan Admin', value: `Rp ${adminEarnings.toLocaleString('id-ID')}`, color: 'emerald' },
-                { icon: 'dollar-sign', label: 'Total Volume Penjualan', value: `Rp ${totalSales.toLocaleString('id-ID')}`, color: 'emerald' },
-                { icon: 'users', label: 'Total Pengguna', value: mockUsers.length, color: 'sky' },
-                { icon: 'user', label: 'Siswa', value: mockUsers.filter(u=>u.role==='pembeli').length, color: 'sky' },
-                { icon: 'store', label: 'Penjual', value: mockUsers.filter(u=>u.role==='penjual').length, color: 'sky' },
-                { icon: 'shopping-basket', label: 'Total Produk', value: mockProducts.length, color: 'amber' },
-                { icon: 'clipboard-list', label: 'Total Pesanan', value: mockOrders.length, color: 'indigo' },
-                { icon: 'loader-2', label: 'Pesanan Pending', value: mockOrders.filter(o=>o.status==='pending').length, color: 'indigo' },
-                { icon: 'check-circle', label: 'Pesanan Selesai', value: mockOrders.filter(o=>o.status==='completed').length, color: 'indigo' },
-            ];
-            const statsHTML = stats.map(s => `<div class="bg-white p-6 rounded-lg shadow flex items-center gap-4"><i data-lucide="${s.icon}" class="w-12 h-12 text-${s.color}-500"></i><div><h3 class="text-sm font-semibold text-gray-500">${s.label}</h3><p class="text-2xl font-bold text-gray-800 mt-1">${s.value}</p></div></div>`).join('');
-            return `<h1 class="text-3xl font-bold mb-6">Laporan Statistik</h1><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">${statsHTML}</div>`;
-        }
-        function AdminUsersView() {
-            const userList = mockUsers.map(user => {
-                const userStatusClass = user.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800';
-                return `<tr class="border-b">
-                    <td class="p-3">${user.name}</td><td class="p-3">${user.email}</td><td class="p-3 capitalize">${user.role}</td>
-                    <td class="p-3"><span class="font-semibold capitalize p-2 rounded-md ${userStatusClass}">${user.isActive ? 'Aktif' : 'Nonaktif'}</span></td>
-                    <td class="p-3"><div class="flex items-center gap-2">
-                        <button onclick="window.app.openUserModal('${user.uid}')" class="text-sky-600 p-2" title="Edit"><i data-lucide="edit"></i></button>
-                        <button onclick="window.app.toggleUserStatus('${user.uid}')" class="text-rose-600 p-2" title="${user.isActive ? 'Nonaktifkan' : 'Aktifkan'}"><i data-lucide="${user.isActive ? 'user-x' : 'user-check'}"></i></button>
-                    </div></td></tr>`;
-            }).join('');
-            return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">Manajemen Pengguna</h2><button onclick="window.app.openUserModal()" class="btn-primary py-2 px-4 rounded-lg flex items-center gap-2"><i data-lucide="user-plus"></i><span>Tambah Pengguna</span></button></div><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Nama</th><th class="p-3 font-semibold">Email</th><th class="p-3 font-semibold">Peran</th><th class="p-3 font-semibold">Status</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${userList}</tbody></table></div></div>`;
-        }
-        function AdminSellersView() {
-            const sellerList = mockUsers.filter(u => u.role === 'penjual').map(user => {
-                 const statusClass = user.storeStatus === 'open' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800';
-                 return `<tr class="border-b"><td class="p-3">${user.name}</td><td class="p-3">${user.email}</td><td class="p-3"><div class="flex items-center gap-2"><span class="font-semibold capitalize p-2 rounded-md ${statusClass}">${user.storeStatus === 'open' ? 'Buka' : 'Tutup'}</span><button onclick="window.app.toggleStoreStatus('${user.uid}')" class="text-sky-600 p-2" title="Ubah Status"><i data-lucide="repeat"></i></button></div></td></tr>`;
-            }).join('');
-            return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Manajemen Penjual</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Nama Toko</th><th class="p-3 font-semibold">Email</th><th class="p-3 font-semibold">Status Toko</th></tr></thead><tbody>${sellerList}</tbody></table></div></div>`;
-        }
-        function AdminProductsView() {
-             const productList = mockProducts.map(product => {
-                const seller = mockUsers.find(u => u.uid === product.sellerId);
-                return `<tr class="border-b">
-                    <td class="p-3 flex items-center"><img src="${product.imageUrl}" alt="${product.name}" class="w-12 h-12 object-cover rounded-md mr-4"><span class="font-semibold">${product.name}</span></td>
-                    <td class="p-3">${seller ? seller.name : 'N/A'}</td><td class="p-3">Rp ${product.price.toLocaleString('id-ID')}</td>
-                    <td class="p-3"><div class="flex items-center gap-2">
-                        <button onclick="window.app.openProductModal('${product.id}')" class="text-sky-600 p-2" title="Edit"><i data-lucide="edit"></i></button>
-                        <button onclick="window.app.handleDeleteProduct('${product.id}')" class="text-rose-600 p-2" title="Hapus"><i data-lucide="trash-2"></i></button>
-                    </div></td></tr>`;
-            }).join('');
-            return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Manajemen Produk</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Produk</th><th class="p-3 font-semibold">Penjual</th><th class="p-3 font-semibold">Harga</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${mockProducts.length > 0 ? productList : '<tr><td colspan="4" class="text-center p-8 text-gray-500">Tidak ada produk.</td></tr>'}</tbody></table></div></div>`;
-        }
-        function AdminOrdersView() {
-            const orderList = mockOrders.map(order => {
-                const buyer = mockUsers.find(u => u.uid === order.userId);
-                const seller = mockUsers.find(u => u.uid === order.sellerId);
-                return `<tr class="border-b">
-                    <td class="p-3">...${order.id.slice(-6)}</td><td class="p-3">${buyer?.name || 'N/A'}</td>
-                    <td class="p-3">${seller?.name || 'N/A'}</td><td class="p-3">Rp ${order.total.toLocaleString('id-ID')}</td>
-                    <td class="p-3"><span class="status-badge status-${order.status}">${order.status}</span></td>
-                    <td class="p-3">${order.status === 'pending' ? `<div class="flex items-center gap-2"><button onclick="window.app.updateOrderStatus('${order.id}', 'completed')" class="text-emerald-600 p-2" title="Selesaikan"><i data-lucide="check-circle"></i></button><button onclick="window.app.updateOrderStatus('${order.id}', 'cancelled')" class="text-rose-600 p-2" title="Batalkan"><i data-lucide="x-circle"></i></button></div>` : '-'}</td>
-                </tr>`;
-            }).join('');
-            return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Manajemen Pesanan</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">ID</th><th class="p-3 font-semibold">Pembeli</th><th class="p-3 font-semibold">Penjual</th><th class="p-3 font-semibold">Total</th><th class="p-3 font-semibold">Status</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${mockOrders.length > 0 ? orderList : '<tr><td colspan="6" class="text-center p-8 text-gray-500">Tidak ada pesanan.</td></tr>'}</tbody></table></div></div>`;
-        }
-        function AdminFinanceView() {
-            const completedOrders = mockOrders.filter(o => o.status === 'completed');
-            const financeList = completedOrders.map(order => {
-                const seller = mockUsers.find(u => u.uid === order.sellerId);
-                const netIncome = order.total - order.commission;
-                return `<tr class="border-b"><td class="p-3">...${order.id.slice(-6)}</td><td class="p-3">${seller?.name || 'N/A'}</td><td class="p-3">Rp ${order.total.toLocaleString('id-ID')}</td><td class="p-3 text-rose-600">Rp ${order.commission.toLocaleString('id-ID')}</td><td class="p-3 text-emerald-600 font-semibold">Rp ${netIncome.toLocaleString('id-ID')}</td></tr>`;
-            }).join('');
-            return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Pembayaran & Keuangan</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">ID Transaksi</th><th class="p-3 font-semibold">Penjual</th><th class="p-3 font-semibold">Total</th><th class="p-3 font-semibold">Komisi Admin</th><th class="p-3 font-semibold">Pendapatan Penjual</th></tr></thead><tbody>${financeList.length > 0 ? financeList : '<tr><td colspan="5" class="text-center p-8 text-gray-500">Tidak ada transaksi selesai.</td></tr>'}</tbody></table></div></div>`;
-        }
-        function AdminComplaintsView() {
-            const complaintList = mockComplaints.map(c => {
-                const user = mockUsers.find(u => u.uid === c.userId);
-                return `<tr class="border-b"><td class="p-3">${user?.name || 'N/A'}</td><td class="p-3">${c.subject}</td><td class="p-3">${c.description}</td><td class="p-3"><span class="status-badge status-${c.status}">${c.status}</span></td><td class="p-3"><select onchange="window.app.updateComplaintStatus('${c.id}', this.value)" class="border rounded-md p-1"><option value="baru" ${c.status === 'baru' ? 'selected' : ''}>Baru</option><option value="diproses" ${c.status === 'diproses' ? 'selected' : ''}>Diproses</option><option value="selesai" ${c.status === 'selesai' ? 'selected' : ''}>Selesai</option></select></td></tr>`;
-            }).join('');
-             return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Laporan Pengaduan</h2><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-slate-100"><th class="p-3 font-semibold">Pelapor</th><th class="p-3 font-semibold">Subjek</th><th class="p-3 font-semibold">Deskripsi</th><th class="p-3 font-semibold">Status</th><th class="p-3 font-semibold">Aksi</th></tr></thead><tbody>${complaintList.length > 0 ? complaintList : '<tr><td colspan="5" class="text-center p-8 text-gray-500">Tidak ada pengaduan.</td></tr>'}</tbody></table></div></div>`;
-        }
-        function AdminSettingsView() {
-            const scheduleDays = Object.keys(appSettings.canteenSchedule);
-            const scheduleHTML = scheduleDays.map(day => {
-                const schedule = appSettings.canteenSchedule[day];
-                return `<div class="grid grid-cols-4 items-center gap-4 py-2 border-b">
-                    <span class="capitalize font-medium">${day}</span>
-                    <input type="time" name="${day}_open" value="${schedule.open}" class="border-gray-300 rounded-md shadow-sm w-full">
-                    <input type="time" name="${day}_close" value="${schedule.close}" class="border-gray-300 rounded-md shadow-sm w-full">
-                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="${day}_isOpen" ${schedule.isOpen ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"> Buka</label>
-                </div>`;
-            }).join('');
-
-            const roles = Object.keys(mockPermissions);
-            const permissionsHTML = roles.map(role => `
-                <div>
-                    <h4 class="text-lg font-semibold capitalize mb-2">${role}</h4>
-                    <div class="space-y-2">
-                        ${mockPermissions[role].map(perm => `<label class="flex items-center gap-2"><input type="checkbox" ${perm.granted ? 'checked' : ''} disabled class="h-4 w-4 rounded text-gray-400"><span>${perm.label}</span></label>`).join('')}
-                    </div>
-                </div>`).join('');
-
-            const notificationsHTML = `
-                <label class="flex items-center gap-2"><input type="checkbox" name="notif_newOrder" ${appSettings.notifications.newOrder ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"><span>Notifikasi saat ada pesanan baru</span></label>
-                <label class="flex items-center gap-2"><input type="checkbox" name="notif_newComplaint" ${appSettings.notifications.newComplaint ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"><span>Notifikasi saat ada pengaduan baru</span></label>`;
-
-            return `
-                <h1 class="text-3xl font-bold mb-6">Pengaturan Aplikasi</h1>
-                <div class="space-y-8">
-                    <form onsubmit="window.app.handleSettingsUpdate(event)" class="space-y-8">
-                        <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Jadwal Buka Tutup Kantin</h3><div class="grid grid-cols-4 gap-4 font-semibold text-sm text-gray-500 px-2"><span>Hari</span><span>Jam Buka</span><span>Jam Tutup</span><span>Status</span></div>${scheduleHTML}</div>
-                        <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Pengaturan Notifikasi</h3><div class="space-y-3">${notificationsHTML}</div></div>
-                        <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Pengaturan Keuangan</h3><div><label for="commissionRate" class="block text-sm font-medium">Tingkat Komisi Admin (%)</label><input type="number" id="commissionRate" name="commissionRate" value="${appSettings.commissionRate}" min="0" max="100" step="1" required class="mt-1 block w-full max-w-xs border-gray-300 rounded-md shadow-sm focus:ring-emerald-500 focus:border-emerald-500"></div></div>
-                        <div class="flex justify-end"><button type="submit" class="btn-primary py-2 px-6 rounded-lg">Simpan Semua Pengaturan</button></div>
-                    </form>
-                    <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Peran dan Hak Akses (Contoh)</h3><p class="text-sm text-gray-500 mb-4">Bagian ini hanya untuk tampilan dan tidak dapat diubah dari sini.</p><div class="grid grid-cols-1 md:grid-cols-3 gap-6">${permissionsHTML}</div></div>
-                    <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-xl font-bold mb-4">Backup & Restore Data</h3><div class="flex items-center gap-4 flex-wrap"><button onclick="window.app.handleBackupData()" class="btn-secondary py-2 px-4 rounded-lg flex items-center gap-2"><i data-lucide="download"></i>Backup Data</button><div class="border-l pl-4"><label for="restore-file" class="block text-sm font-medium mb-1">Pulihkan dari File (.json)</label><div class="flex items-center gap-2"><input type="file" id="restore-file" accept=".json" class="text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"><button type="button" onclick="window.app.handleRestoreData()" class="btn-primary py-2 px-4 rounded-lg flex items-center gap-2"><i data-lucide="upload"></i>Restore</button></div></div></div></div>
-                </div>`;
-        }
-
+        // --- Student Settings Views ---
+        function PembeliSettingsPage() { const views = { profil: SettingsProfilView, keamanan: SettingsKeamananView, alamat: SettingsAlamatView, preferensi: SettingsPreferensiView, notifikasi: SettingsNotifikasiView, riwayat: SettingsRiwayatFavoritView, lainnya: SettingsLainnyaView, }; const currentViewHTML = (views[state.pembeliSettingsView] || SettingsProfilView)(); const navLinks = [ { view: 'profil', icon: 'user-circle', label: 'Info Profil' }, { view: 'keamanan', icon: 'shield', label: 'Keamanan Akun' }, { view: 'alamat', icon: 'map-pin', label: 'Alamat dan Lokasi' }, { view: 'preferensi', icon: 'sliders-horizontal', label: 'Preferensi Pesanan' }, { view: 'notifikasi', icon: 'bell', label: 'Notifikasi dan Privasi' }, { view: 'riwayat', icon: 'history', label: 'Riwayat dan Favorit' }, { view: 'lainnya', icon: 'more-horizontal', label: 'Lainnya' }, ]; const sidebarHTML = navLinks.map(link => `<a href="#" onclick="event.preventDefault(); window.app.setPembeliSettingsView('${link.view}')" class="admin-sidebar-link ${state.pembeliSettingsView === link.view ? 'active' : ''}"><i data-lucide="${link.icon}" class="w-5 h-5 mr-3"></i><span>${link.label}</span></a>`).join(''); return `<div class="min-h-screen bg-slate-100">${AppHeader('Pengaturan Akun')}<div class="flex"><aside class="w-64 bg-white p-4 space-y-2 h-[calc(100vh-4rem)] sticky top-16"><nav>${sidebarHTML}</nav></aside><main class="flex-1 p-6">${currentViewHTML}</main></div></div>`; }
+        function SettingsProfilView() { const user = state.currentUser; return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow max-w-2xl"><h2 class="text-2xl font-bold mb-6">Info Profil</h2><form onsubmit="window.app.handleProfileUpdate(event)"><div class="space-y-4"><div><label class="block text-sm font-medium">Nama Lengkap</label><input type="text" name="name" value="${user.name}" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div><div><label class="block text-sm font-medium">Email</label><input type="email" name="email" value="${user.email}" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div></div><div class="mt-6 flex justify-end"><button type="submit" class="btn-primary py-2 px-6 rounded-lg">Simpan</button></div></form></div>`; }
+        function SettingsKeamananView() { return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow max-w-2xl"><h2 class="text-2xl font-bold mb-6">Keamanan Akun</h2><form onsubmit="window.app.handlePasswordChange(event)"><div class="space-y-4"><div><label class="block text-sm font-medium">Sandi Lama</label><input type="password" name="oldPassword" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div><div><label class="block text-sm font-medium">Sandi Baru</label><input type="password" name="newPassword" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div><div><label class="block text-sm font-medium">Konfirmasi Sandi Baru</label><input type="password" name="confirmPassword" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div></div><div class="mt-6 flex justify-end"><button type="submit" class="btn-primary py-2 px-6 rounded-lg">Ubah Sandi</button></div></form></div>`; }
+        function SettingsAlamatView() { const user = state.currentUser; return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow max-w-2xl"><h2 class="text-2xl font-bold mb-6">Alamat dan Lokasi</h2><form onsubmit="window.app.handleStudentSettingsUpdate(event)"><div class="space-y-4"><div><label class="block text-sm font-medium">Jalan</label><input type="text" name="street" value="${user.address?.street || ''}" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div><div><label class="block text-sm font-medium">Kota</label><input type="text" name="city" value="${user.address?.city || ''}" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div><div><label class="block text-sm font-medium">Catatan (cth: nomor rumah)</label><input type="text" name="note" value="${user.address?.note || ''}" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"></div></div><div class="mt-6 flex justify-end"><button type="submit" class="btn-primary py-2 px-6 rounded-lg">Simpan Alamat</button></div></form></div>`; }
+        function SettingsPreferensiView() { const user = state.currentUser; return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow max-w-2xl"><h2 class="text-2xl font-bold mb-6">Preferensi Pesanan</h2><form onsubmit="window.app.handleStudentSettingsUpdate(event)"><div class="space-y-3"> <label class="flex items-center gap-2"><input type="checkbox" name="extraSauce" ${user.preferences?.extraSauce ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600"><span>Selalu minta saus sambal tambahan</span></label><label class="flex items-center gap-2"><input type="checkbox" name="noOnions" ${user.preferences?.noOnions ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600"><span>Jangan pakai bawang goreng</span></label></div><div class="mt-6 flex justify-end"><button type="submit" class="btn-primary py-2 px-6 rounded-lg">Simpan Preferensi</button></div></form></div>`; }
+        function SettingsNotifikasiView() { const user = state.currentUser; return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow max-w-2xl"><h2 class="text-2xl font-bold mb-6">Notifikasi dan Privasi</h2><form onsubmit="window.app.handleStudentSettingsUpdate(event)"><div class="space-y-3"><label class="flex items-center gap-2"><input type="checkbox" name="orderStatus" ${user.notificationSettings?.orderStatus ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600"><span>Notifikasi status pesanan</span></label><label class="flex items-center gap-2"><input type="checkbox" name="promos" ${user.notificationSettings?.promos ? 'checked' : ''} class="h-4 w-4 rounded text-emerald-600"><span>Notifikasi promo dan penawaran</span></label></div><div class="mt-6 flex justify-end"><button type="submit" class="btn-primary py-2 px-6 rounded-lg">Simpan</button></div></form></div>`; }
+        function SettingsRiwayatFavoritView() { const user = state.currentUser; const userOrders = mockOrders.filter(o => o.userId === user.uid); const orderHistoryHTML = userOrders.map(order => `...`).join(''); const favoriteProducts = mockProducts.filter(p => user.favorites?.includes(p.id)); const favoritesHTML = favoriteProducts.map(p => `...`).join(''); return `<div class="space-y-8"><div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Riwayat Pesanan</h2>...</div><div class="bg-white p-6 sm:p-8 rounded-lg shadow"><h2 class="text-2xl font-bold mb-4">Makanan Favorit</h2>...</div></div>`; }
+        function SettingsLainnyaView() { return `<div class="bg-white p-6 sm:p-8 rounded-lg shadow max-w-2xl"><h2 class="text-2xl font-bold mb-6">Lainnya</h2><div class="space-y-3"><a href="#" class="flex items-center text-emerald-600 hover:underline">Pusat Bantuan <i data-lucide="external-link" class="w-4 h-4 ml-2"></i></a><a href="#" class="flex items-center text-emerald-600 hover:underline">Tentang Aplikasi <i data-lucide="external-link" class="w-4 h-4 ml-2"></i></a></div></div>`; }
 
         // --- INITIAL LOAD ---
         document.addEventListener('DOMContentLoaded', () => {
             render();
+            // Cek jika pengguna sudah login dari sesi sebelumnya (jika tidak pakai Supabase)
+            // Jika Anda ingin menjaga login state tanpa database, Anda bisa gunakan localStorage.
+            // Untuk sekarang, kita mulai dari halaman login.
+            if (!state.currentUser) {
+                navigateTo('login');
+            }
         });
-
     </script>
 
 </body>
